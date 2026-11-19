@@ -126,7 +126,9 @@ export default function InscriptionForm({ t, locale }: { t: Dict; locale: string
                     <p className="text-amber-600 font-semibold flex items-center gap-1">
                       <span>👥 Utilisateurs illimités</span>
                     </p>
-                  ) : null}
+                  ) : (
+                    <p>Jusqu'à {info.utilisateursMax} utilisateur{info.utilisateursMax && info.utilisateursMax > 1 ? 's' : ''}</p>
+                  )}
                 </div>
               </div>
 

@@ -73,10 +73,10 @@ export default function PlanSelector({
               type="button"
               onClick={() => setPalier(code)}
               className={`text-left rounded-xl border p-4 transition-colors relative flex flex-col justify-between ${selectionne
-                  ? isPremiumPlus
-                    ? 'border-amber-500 bg-amber-500/5 ring-1 ring-amber-500'
-                    : 'border-primary bg-primary/5 ring-1 ring-primary'
-                  : 'border-surface-border bg-background hover:border-primary/50'
+                ? isPremiumPlus
+                  ? 'border-amber-500 bg-amber-500/5 ring-1 ring-amber-500'
+                  : 'border-primary bg-primary/5 ring-1 ring-primary'
+                : 'border-surface-border bg-background hover:border-primary/50'
                 }`}
             >
               <div>
@@ -104,7 +104,9 @@ export default function PlanSelector({
                     <p className="text-amber-600 font-semibold flex items-center gap-1">
                       <span>👥 Utilisateurs illimités</span>
                     </p>
-                  ) : null}
+                  ) : (
+                    <p>Jusqu'à {info.utilisateursMax} utilisateur{info.utilisateursMax && info.utilisateursMax > 1 ? 's' : ''}</p>
+                  )}
                 </div>
               </div>
 

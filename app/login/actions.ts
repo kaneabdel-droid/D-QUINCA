@@ -85,14 +85,19 @@ export async function login(formData: FormData): Promise<LoginActionResult> {
   cookieStore.delete('lockout_until')
 
   let userContext: LoginActionResult['userContext']
+  let doitChangerMotDePasse = signInData.user.user_metadata?.doit_changer_mot_de_passe === true
+
   try {
     const { data: userProfile } = await supabase
       .from('utilisateurs')
-      .select('id, identifiant, telephone, nom_complet, role, entreprise_id, entreprises(nom, devise), magasin_id, magasins(nom)')
+      .select('id, identifiant, telephone, nom_complet, role, doit_changer_mot_de_passe, entreprise_id, entreprises(nom, devise), magasin_id, magasins(nom)')
       .eq('id', signInData.user.id)
       .maybeSingle()
 
     if (userProfile) {
+      if (userProfile.doit_changer_mot_de_passe === true) {
+        doitChangerMotDePasse = true
+      }
       const ent = Array.isArray(userProfile.entreprises) ? userProfile.entreprises[0] : userProfile.entreprises
       const mag = Array.isArray(userProfile.magasins) ? userProfile.magasins[0] : userProfile.magasins
       userContext = {
@@ -119,7 +124,7 @@ export async function login(formData: FormData): Promise<LoginActionResult> {
 
   return {
     success: true,
-    redirectUrl: '/dashboard',
+    redirectUrl: doitChangerMotDePasse ? '/update-password?first=1' : '/dashboard',
     userContext,
   }
 }
