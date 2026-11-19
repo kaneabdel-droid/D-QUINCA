@@ -5,8 +5,7 @@
 alter table public.utilisateurs
   add column if not exists identifiant varchar(100),
   add column if not exists nom_complet varchar(200),
-  add column if not exists doit_changer_mot_de_passe boolean not null default false,
-  add column if not exists actif boolean not null default true;
+  add column if not exists doit_changer_mot_de_passe boolean not null default false;
 
 -- 2. Index d'unicité et de recherche
 create unique index if not exists idx_utilisateurs_identifiant_unique
