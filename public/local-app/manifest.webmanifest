@@ -1,0 +1,18 @@
+{
+  "name": "D-QUINCA Local — Gestion Quincailleries & Matériaux",
+  "short_name": "D-QUINCA Local",
+  "description": "Version installable autonome de D-QUINCA — Articles & Stocks quincaillerie, Caisse POS, Clients & Créances, Fournisseurs, Trésorerie & Multi-magasins.",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#090f0c",
+  "theme_color": "#b45309",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
