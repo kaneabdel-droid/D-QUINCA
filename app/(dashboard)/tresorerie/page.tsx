@@ -327,16 +327,13 @@ export default async function TresoreriePage({
                   {m.type_mouvement === 'entree' ? '+' : '-'}{Number(m.montant).toLocaleString('fr-FR')}
                 </td>
                 <td className="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6">
-                  {m.reference_type ? (
-                    <span className="text-xs text-foreground-muted">{t.origines[m.reference_type as keyof typeof t.origines] ?? t.linkedNotice}</span>
-                  ) : (
-                    <EcritureRowActions
-                      ecriture={m}
-                      comptes={comptes ?? []}
-                      compteContrepartieId={m.reference_id ? compteParEcritureVirementId.get(m.reference_id) ?? null : null}
-                      dict={dict}
-                    />
-                  )}
+                  <EcritureRowActions
+                    ecriture={m}
+                    comptes={comptes ?? []}
+                    compteContrepartieId={m.reference_id && !m.reference_type ? compteParEcritureVirementId.get(m.reference_id) ?? null : null}
+                    originLabel={m.reference_type ? (t.origines[m.reference_type as keyof typeof t.origines] ?? t.linkedNotice) : null}
+                    dict={dict}
+                  />
                 </td>
               </tr>
             ))}
