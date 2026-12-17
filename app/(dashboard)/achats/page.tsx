@@ -29,6 +29,12 @@ export default async function AchatsPage({
 
   const { data: fournisseurs } = await supabase.from('fournisseurs').select('id, nom').order('nom')
 
+  const { data: comptes } = await supabase
+    .from('comptes_tresorerie')
+    .select('id, nom, type_compte')
+    .eq('magasin_id', context.magasinId)
+    .order('nom')
+
   let achatsQuery = supabase
     .from('achats')
     .select('id, date_achat, mode_paiement, montant_total, montant_paye, statut, fournisseurs(nom)')
@@ -37,7 +43,7 @@ export default async function AchatsPage({
   if (to) achatsQuery = achatsQuery.lte('date_achat', `${to}T23:59:59`)
   const { data: achats } = await achatsQuery
     .order('date_achat', { ascending: false })
-    .limit(50)
+    .limit(from || to ? 500 : 100)
 
   const badgeStatut: Record<string, string> = {
     validee: 'bg-success/10 text-success',
@@ -56,6 +62,20 @@ export default async function AchatsPage({
   }
   const nomFournisseur = (f: AchatRow['fournisseurs']) => (Array.isArray(f) ? f[0]?.nom : f?.nom)
   const periodeLabel = from || to ? `${ti.periode} : ${from ? new Date(from).toLocaleDateString('fr-FR') : '…'} ${ti.au} ${to ? new Date(to).toLocaleDateString('fr-FR') : '…'}` : ti.periodeToutes
+  const devise = context.entrepriseDevise || 'FCFA'
+
+  const achatsRows = (achats ?? []) as AchatRow[]
+  const achatsValides = achatsRows.filter((a) => a.statut !== 'annulee')
+  const totalAchatsPeriode = achatsValides.reduce((sum, a) => sum + (Number(a.montant_total) || 0), 0)
+  const totalPayePeriode = achatsValides.reduce(
+    (sum, a) =>
+      sum +
+      (a.mode_paiement === 'comptant'
+        ? Math.max(Number(a.montant_paye) || 0, Number(a.montant_total) || 0)
+        : Number(a.montant_paye) || 0),
+    0
+  )
+  const resteAPayerPeriode = Math.max(0, totalAchatsPeriode - totalPayePeriode)
 
   return (
     <div>
@@ -65,7 +85,7 @@ export default async function AchatsPage({
           <p className="mt-2 text-sm text-foreground-muted">{context.magasinNom}</p>
         </div>
         <div className="mt-4 sm:ml-16 sm:mt-0 sm:flex-none">
-          <CreateAchatButton articles={articles ?? []} fournisseurs={fournisseurs ?? []} dict={dict} />
+          <CreateAchatButton articles={articles ?? []} fournisseurs={fournisseurs ?? []} comptes={comptes ?? []} dict={dict} />
         </div>
       </div>
 
@@ -85,16 +105,48 @@ export default async function AchatsPage({
             { header: t.colPaye, align: 'right' },
             { header: t.colStatut },
           ]}
-          lignes={((achats ?? []) as AchatRow[]).map((a) => [
-            a.date_achat ? new Date(a.date_achat).toLocaleString('fr-FR') : '-',
-            nomFournisseur(a.fournisseurs) || t.unspecified,
-            a.mode_paiement ?? '-',
-            formatMontantPdf(a.montant_total, context.entrepriseDevise),
-            formatMontantPdf(a.montant_paye, context.entrepriseDevise),
-            a.statut,
-          ])}
+          lignes={[
+            ...achatsRows.map((a) => [
+              a.date_achat ? new Date(a.date_achat).toLocaleString('fr-FR') : '-',
+              nomFournisseur(a.fournisseurs) || t.unspecified,
+              a.mode_paiement ?? '-',
+              formatMontantPdf(a.montant_total, context.entrepriseDevise),
+              formatMontantPdf(a.montant_paye, context.entrepriseDevise),
+              a.statut,
+            ]),
+            [
+              'TOTAL PÉRIODE',
+              `${achatsValides.length} achat(s) validé(s)`,
+              '',
+              formatMontantPdf(totalAchatsPeriode, context.entrepriseDevise),
+              formatMontantPdf(totalPayePeriode, context.entrepriseDevise),
+              '',
+            ],
+          ]}
           nomFichier="journal-achats"
         />
+      </div>
+
+      {/* Synthèse totale des achats sur la période */}
+      <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-lg border border-surface-border bg-surface p-4 shadow-sm">
+          <p className="text-xs font-medium text-foreground-muted">Total achats sur la période ({achatsValides.length})</p>
+          <p className="mt-1 text-xl font-bold text-foreground">
+            {totalAchatsPeriode.toLocaleString('fr-FR')} <span className="text-xs font-normal text-foreground-muted">{devise}</span>
+          </p>
+        </div>
+        <div className="rounded-lg border border-surface-border bg-surface p-4 shadow-sm">
+          <p className="text-xs font-medium text-foreground-muted">Total payé / décaissé</p>
+          <p className="mt-1 text-xl font-bold text-success">
+            {totalPayePeriode.toLocaleString('fr-FR')} <span className="text-xs font-normal text-foreground-muted">{devise}</span>
+          </p>
+        </div>
+        <div className="rounded-lg border border-surface-border bg-surface p-4 shadow-sm">
+          <p className="text-xs font-medium text-foreground-muted">Reste à payer</p>
+          <p className="mt-1 text-xl font-bold text-warning">
+            {resteAPayerPeriode.toLocaleString('fr-FR')} <span className="text-xs font-normal text-foreground-muted">{devise}</span>
+          </p>
+        </div>
       </div>
 
       <div className="mt-4 overflow-hidden overflow-x-auto shadow ring-1 ring-surface-border rounded-lg bg-surface">
@@ -138,6 +190,24 @@ export default async function AchatsPage({
               </tr>
             )}
           </tbody>
+          {achatsRows.length > 0 && (
+            <tfoot className="bg-background/70 border-t-2 border-surface-border">
+              <tr>
+                <td colSpan={3} className="py-3.5 pl-4 pr-3 text-sm font-bold text-foreground sm:pl-6">
+                  Total sur la période ({achatsValides.length} achat(s) validé(s))
+                </td>
+                <td className="px-3 py-3.5 text-sm text-right font-bold text-foreground">
+                  {totalAchatsPeriode.toLocaleString('fr-FR')} {devise}
+                </td>
+                <td className="px-3 py-3.5 text-sm text-right font-bold text-success">
+                  {totalPayePeriode.toLocaleString('fr-FR')} {devise}
+                </td>
+                <td colSpan={2} className="px-3 py-3.5 text-xs text-right text-foreground-muted sm:pr-6">
+                  Reste : {resteAPayerPeriode.toLocaleString('fr-FR')} {devise}
+                </td>
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
     </div>

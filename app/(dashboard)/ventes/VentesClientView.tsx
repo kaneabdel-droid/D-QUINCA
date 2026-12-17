@@ -196,6 +196,27 @@ export default function VentesClientView({
     })
   }, [allLignesVente, filterDateFrom, filterDateTo, selectedCategorie, selectedArticle])
 
+  // KPIs onglet 1 (Journal des ventes sur la période, hors annulées)
+  const statsVentesPeriode = useMemo(() => {
+    let totalVentes = 0
+    let totalEncaisse = 0
+    let nbValidees = 0
+    for (const v of ventes) {
+      if (v.statut === 'annulee') continue
+      const tot = Number(v.montant_total) || 0
+      const paye = v.mode_paiement === 'comptant' ? Math.max(Number(v.montant_paye) || 0, tot) : Number(v.montant_paye) || 0
+      totalVentes += tot
+      totalEncaisse += paye
+      nbValidees++
+    }
+    return {
+      nbValidees,
+      totalVentes,
+      totalEncaisse,
+      resteAEncaisser: Math.max(0, totalVentes - totalEncaisse),
+    }
+  }, [ventes])
+
   // KPIs onglet 2
   const statsArticles = useMemo(() => {
     let totalQte = 0
@@ -252,11 +273,10 @@ export default function VentesClientView({
         <button
           type="button"
           onClick={() => handleTabChange('ventes')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-all cursor-pointer ${
-            activeTab === 'ventes'
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-all cursor-pointer ${activeTab === 'ventes'
               ? 'border-primary text-primary font-semibold'
               : 'border-transparent text-foreground-muted hover:text-foreground hover:border-surface-border'
-          }`}
+            }`}
         >
           <Receipt className="w-4 h-4" />
           <span>Par vente</span>
@@ -268,11 +288,10 @@ export default function VentesClientView({
         <button
           type="button"
           onClick={() => handleTabChange('articles')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-all cursor-pointer ${
-            activeTab === 'articles'
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-all cursor-pointer ${activeTab === 'articles'
               ? 'border-primary text-primary font-semibold'
               : 'border-transparent text-foreground-muted hover:text-foreground hover:border-surface-border'
-          }`}
+            }`}
         >
           <Package className="w-4 h-4" />
           <span>Ventes par article</span>
@@ -301,16 +320,48 @@ export default function VentesClientView({
                 { header: t.colPaye, align: 'right' },
                 { header: t.colStatut },
               ]}
-              lignes={ventes.map((v) => [
-                v.date_vente ? new Date(v.date_vente).toLocaleString('fr-FR') : '-',
-                nomClient(v.clients) || t.walkInClient,
-                v.mode_paiement ?? '-',
-                `${Number(v.montant_total).toLocaleString('fr-FR')} ${entrepriseDevise}`,
-                `${Number(v.montant_paye).toLocaleString('fr-FR')} ${entrepriseDevise}`,
-                v.statut,
-              ])}
+              lignes={[
+                ...ventes.map((v) => [
+                  v.date_vente ? new Date(v.date_vente).toLocaleString('fr-FR') : '-',
+                  nomClient(v.clients) || t.walkInClient,
+                  v.mode_paiement ?? '-',
+                  `${Number(v.montant_total).toLocaleString('fr-FR')} ${entrepriseDevise}`,
+                  `${Number(v.montant_paye).toLocaleString('fr-FR')} ${entrepriseDevise}`,
+                  v.statut,
+                ]),
+                [
+                  'TOTAL PÉRIODE',
+                  `${statsVentesPeriode.nbValidees} vente(s) validée(s)`,
+                  '',
+                  `${statsVentesPeriode.totalVentes.toLocaleString('fr-FR')} ${entrepriseDevise}`,
+                  `${statsVentesPeriode.totalEncaisse.toLocaleString('fr-FR')} ${entrepriseDevise}`,
+                  '',
+                ],
+              ]}
               nomFichier="journal-ventes"
             />
+          </div>
+
+          {/* Synthèse totale sur la période */}
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-lg border border-surface-border bg-surface p-4 shadow-sm">
+              <p className="text-xs font-medium text-foreground-muted">Total ventes sur la période ({statsVentesPeriode.nbValidees})</p>
+              <p className="mt-1 text-xl font-bold text-foreground">
+                {statsVentesPeriode.totalVentes.toLocaleString('fr-FR')} <span className="text-xs font-normal text-foreground-muted">{entrepriseDevise}</span>
+              </p>
+            </div>
+            <div className="rounded-lg border border-surface-border bg-surface p-4 shadow-sm">
+              <p className="text-xs font-medium text-foreground-muted">Total encaissé</p>
+              <p className="mt-1 text-xl font-bold text-success">
+                {statsVentesPeriode.totalEncaisse.toLocaleString('fr-FR')} <span className="text-xs font-normal text-foreground-muted">{entrepriseDevise}</span>
+              </p>
+            </div>
+            <div className="rounded-lg border border-surface-border bg-surface p-4 shadow-sm">
+              <p className="text-xs font-medium text-foreground-muted">Reste à encaisser</p>
+              <p className="mt-1 text-xl font-bold text-warning">
+                {statsVentesPeriode.resteAEncaisser.toLocaleString('fr-FR')} <span className="text-xs font-normal text-foreground-muted">{entrepriseDevise}</span>
+              </p>
+            </div>
           </div>
 
           <div className="mt-4 overflow-hidden overflow-x-auto shadow ring-1 ring-surface-border rounded-lg bg-surface">
@@ -371,9 +422,8 @@ export default function VentesClientView({
                       </td>
                       <td className="px-3 py-4 text-sm text-center">
                         <span
-                          className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
-                            badgeStatut[vente.statut] ?? ''
-                          }`}
+                          className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${badgeStatut[vente.statut] ?? ''
+                            }`}
                         >
                           {vente.statut}
                         </span>
@@ -418,6 +468,24 @@ export default function VentesClientView({
                   </tr>
                 )}
               </tbody>
+              {ventes.length > 0 && (
+                <tfoot className="bg-background/70 border-t-2 border-surface-border">
+                  <tr>
+                    <td colSpan={3} className="py-3.5 pl-4 pr-3 text-sm font-bold text-foreground sm:pl-6">
+                      Total sur la période ({statsVentesPeriode.nbValidees} vente(s) validée(s))
+                    </td>
+                    <td className="px-3 py-3.5 text-sm text-right font-bold text-foreground">
+                      {statsVentesPeriode.totalVentes.toLocaleString('fr-FR')} {entrepriseDevise}
+                    </td>
+                    <td className="px-3 py-3.5 text-sm text-right font-bold text-success">
+                      {statsVentesPeriode.totalEncaisse.toLocaleString('fr-FR')} {entrepriseDevise}
+                    </td>
+                    <td colSpan={2} className="px-3 py-3.5 text-xs text-right text-foreground-muted sm:pr-6">
+                      Reste : {statsVentesPeriode.resteAEncaisser.toLocaleString('fr-FR')} {entrepriseDevise}
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </div>
@@ -620,9 +688,8 @@ export default function VentesClientView({
                     </td>
                     <td className="px-3 py-4 text-sm text-center">
                       <span
-                        className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${
-                          badgeStatut[line.statut] ?? ''
-                        }`}
+                        className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${badgeStatut[line.statut] ?? ''
+                          }`}
                       >
                         {line.statut}
                       </span>
