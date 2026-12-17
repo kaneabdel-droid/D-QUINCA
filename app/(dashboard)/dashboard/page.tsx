@@ -52,14 +52,20 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
     const ventesAujourdhui = Number((rentabilite as { ca: number } | null)?.ca ?? 0)
 
-    const { data: articles } = await supabase.from('articles').select('id, seuil_alerte, categories(est_service)').eq('actif', true)
+    const { data: articles } = await supabase.from('articles').select('id, designation, unite, seuil_alerte, categories(est_service)').eq('actif', true)
     const { data: stocks } = await supabase.from('stocks').select('article_id, quantite').eq('magasin_id', context.magasinId)
-    const stockParArticle = new Map((stocks ?? []).map((s) => [s.article_id, s.quantite]))
+    const stockParArticle = new Map((stocks ?? []).map((s) => [s.article_id, Number(s.quantite)]))
     // Une catégorie de services n'a pas de stock : ses articles, toujours à 0,
     // ne doivent pas gonfler artificiellement le compteur de stock bas.
-    const nbStockBas = (articles ?? [])
-      .filter((a) => !(Array.isArray(a.categories) ? a.categories[0] : a.categories)?.est_service)
-      .filter((a) => (stockParArticle.get(a.id) ?? 0) <= (a.seuil_alerte ?? 0)).length
+    const articlesPhysiques = (articles ?? []).filter(
+      (a) => !(Array.isArray(a.categories) ? a.categories[0] : a.categories)?.est_service
+    )
+    const articlesEnRupture = articlesPhysiques.filter((a) => (stockParArticle.get(a.id) ?? 0) <= 0)
+    const articlesEnStockBas = articlesPhysiques.filter((a) => {
+      const q = stockParArticle.get(a.id) ?? 0
+      return q > 0 && q <= Number(a.seuil_alerte ?? 0)
+    })
+    const nbStockBas = articlesEnRupture.length + articlesEnStockBas.length
 
     const { data: creances } = await supabase
       .from('creances')
@@ -79,7 +85,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <h1 className="text-2xl font-bold font-heading mb-2">{t.title}</h1>
         <p className="text-foreground-muted mb-6">{context.magasinNom}</p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
           {cards.map(({ label, value, icon: Icon }) => (
             <div key={label} className="overflow-hidden rounded-xl bg-surface p-6 shadow-sm border border-surface-border">
               <Icon className="h-5 w-5 text-primary mb-3" />
@@ -88,6 +94,44 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </div>
           ))}
         </div>
+
+        {nbStockBas > 0 && (
+          <div className="mb-8 rounded-xl border border-danger/30 bg-danger/5 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                <AlertTriangle className="h-4 w-4 text-danger shrink-0" />
+                <span>
+                  Alerte stock :{' '}
+                  {articlesEnRupture.length > 0 && (
+                    <span className="text-danger">{articlesEnRupture.length} en rupture (0)</span>
+                  )}
+                  {articlesEnRupture.length > 0 && articlesEnStockBas.length > 0 && ' · '}
+                  {articlesEnStockBas.length > 0 && (
+                    <span className="text-warning">{articlesEnStockBas.length} stock trop bas</span>
+                  )}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {articlesEnRupture.slice(0, 6).map((a) => (
+                  <span key={a.id} className="rounded-full bg-danger/10 border border-danger/30 px-2 py-0.5 text-[11px] font-medium text-danger">
+                    {a.designation} (0 {a.unite})
+                  </span>
+                ))}
+                {articlesEnStockBas.slice(0, 6).map((a) => (
+                  <span key={a.id} className="rounded-full bg-warning/10 border border-warning/30 px-2 py-0.5 text-[11px] font-medium text-warning">
+                    {a.designation} ({stockParArticle.get(a.id) ?? 0} {a.unite})
+                  </span>
+                ))}
+              </div>
+            </div>
+            <Link
+              href="/stock"
+              className="shrink-0 inline-flex items-center justify-center rounded-lg bg-danger px-3.5 py-2 text-xs font-semibold text-white hover:opacity-90"
+            >
+              Voir les stocks →
+            </Link>
+          </div>
+        )}
 
         <CompteExploitation magasinIds={[context.magasinId!]} annee={annee} devise={context.entrepriseDevise} />
 
