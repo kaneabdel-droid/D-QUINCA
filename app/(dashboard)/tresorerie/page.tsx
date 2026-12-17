@@ -7,9 +7,25 @@ import { getDictionary, getLocale } from '@/dictionaries'
 import CreateCompteButton from './CreateCompteButton'
 import AddEcritureButton from './AddEcritureButton'
 import EcritureRowActions from './EcritureRowActions'
-import WebhookCompteButton from './WebhookCompteButton'
 import PeriodeFilter from '@/components/PeriodeFilter'
 import ImprimerJournalButton from '@/components/ImprimerJournalButton'
+
+function detecterMethodeDirecte(compte: {
+  nom?: string | null
+  type_compte?: string | null
+  fournisseur_electronique?: string | null
+}): { methode: 'wave' | 'orange_money' | 'tpe_carte'; label: string } | null {
+  if (compte.type_compte === 'caisse') return null
+  const f = (compte.fournisseur_electronique || '').toLowerCase()
+  const n = (compte.nom || '').toLowerCase()
+  if (f === 'wave' || n.includes('wave')) return { methode: 'wave', label: 'Wave 0%' }
+  if (f === 'orange_money' || n.includes('orange') || /\bom\b/.test(n)) return { methode: 'orange_money', label: 'OM 0%' }
+  if (compte.type_compte === 'banque' || /tpe|carte|banque|cbao|boa|sgbs|ecobank|lba|cncas|bicis/.test(n)) {
+    return { methode: 'tpe_carte', label: 'TPE 0%' }
+  }
+  if (compte.type_compte === 'mobile_money') return { methode: 'wave', label: 'Direct 0%' }
+  return null
+}
 
 function formatDateJJMMAAAA(iso: string) {
   const d = new Date(iso)
@@ -47,24 +63,9 @@ export default async function TresoreriePage({
 
   const { data: comptes } = await supabase
     .from('comptes_tresorerie')
-    .select('id, nom, type_compte, solde_initial')
+    .select('id, nom, type_compte, solde_initial, fournisseur_electronique, identifiant_marchand')
     .eq('magasin_id', context.magasinId)
     .order('nom')
-
-  // Requête à part, dont le résultat brut (cle_webhook) n'est jamais réutilisé
-  // tel quel : on n'en tire ici qu'un booléen avant de le passer au client,
-  // pour ne jamais sérialiser le secret dans la page.
-  const { data: configsMobileMoneyBrutes } = await supabase
-    .from('comptes_tresorerie')
-    .select('id, fournisseur_electronique, identifiant_marchand, cle_webhook')
-    .eq('magasin_id', context.magasinId)
-    .eq('type_compte', 'mobile_money')
-  const configMobileMoneyParCompte = new Map(
-    (configsMobileMoneyBrutes ?? []).map((cfg) => [
-      cfg.id,
-      { fournisseur: cfg.fournisseur_electronique, identifiantMarchand: cfg.identifiant_marchand, aCleWebhook: !!cfg.cle_webhook },
-    ])
-  )
 
   let mouvementsQuery = supabase
     .from('journal_tresorerie')
@@ -215,27 +216,39 @@ export default async function TresoreriePage({
       <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
         {(comptes ?? []).map((compte) => {
           const estSelectionne = compte.id === compteFiltreId
+          const directInfo = detecterMethodeDirecte(compte)
+          const directParams = directInfo
+            ? new URLSearchParams({
+                methode: directInfo.methode,
+                compte: compte.nom,
+                ...(compte.identifiant_marchand ? { identifiant: compte.identifiant_marchand } : {}),
+              }).toString()
+            : ''
           return (
-            <Link
+            <div
               key={compte.id}
-              href={qs({ compte: estSelectionne ? undefined : compte.id })}
-              className={`relative block min-w-0 rounded-lg bg-surface px-3 py-2 shadow-sm border transition-colors ${estSelectionne ? 'border-primary ring-2 ring-primary/30' : 'border-surface-border hover:border-primary/50'}`}
+              className={`relative min-w-0 rounded-lg bg-surface shadow-sm border transition-colors ${estSelectionne ? 'border-primary ring-2 ring-primary/30' : 'border-surface-border hover:border-primary/50'}`}
             >
-              {compte.type_compte === 'mobile_money' && (
-                <WebhookCompteButton
-                  compteId={compte.id}
-                  fournisseur={configMobileMoneyParCompte.get(compte.id)?.fournisseur ?? null}
-                  identifiantMarchand={configMobileMoneyParCompte.get(compte.id)?.identifiantMarchand ?? null}
-                  aCleWebhook={configMobileMoneyParCompte.get(compte.id)?.aCleWebhook ?? false}
-                  dict={dict}
-                />
+              <Link
+                href={qs({ compte: estSelectionne ? undefined : compte.id })}
+                className="block px-3 py-2"
+              >
+                <p className={`text-xs font-semibold leading-tight text-foreground [overflow-wrap:anywhere] ${directInfo ? 'pr-12' : ''}`}>{compte.nom}</p>
+                <p className="text-[10px] capitalize leading-tight text-foreground-muted">{compte.type_compte.replace('_', ' ')}</p>
+                <FitAmount className="mt-1 font-bold leading-tight text-foreground">
+                  {(compteFiltreId && !estSelectionne ? 0 : (soldeParCompte.get(compte.id) ?? 0)).toLocaleString('fr-FR')}
+                </FitAmount>
+              </Link>
+              {directInfo && (
+                <Link
+                  href={`/tresorerie/encaissements-directs?${directParams}`}
+                  title={`Ouvrir l'encaissement direct (${directInfo.label}) lié à ${compte.nom}`}
+                  className="absolute top-1.5 right-1.5 inline-flex items-center rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 text-[9px] font-bold transition-colors"
+                >
+                  {directInfo.label}
+                </Link>
               )}
-              <p className="text-xs font-semibold leading-tight text-foreground [overflow-wrap:anywhere] pr-4">{compte.nom}</p>
-              <p className="text-[10px] capitalize leading-tight text-foreground-muted">{compte.type_compte.replace('_', ' ')}</p>
-              <FitAmount className="mt-1 font-bold leading-tight text-foreground">
-                {(compteFiltreId && !estSelectionne ? 0 : (soldeParCompte.get(compte.id) ?? 0)).toLocaleString('fr-FR')}
-              </FitAmount>
-            </Link>
+            </div>
           )
         })}
         {(comptes ?? []).length === 0 && (
