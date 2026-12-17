@@ -177,7 +177,7 @@ export default function ClientLoginForm({ dict }: { dict: any }) {
 
       <div>
         <label htmlFor="identifier" className="block text-sm font-medium leading-6 text-foreground">
-          {t.email}
+          E-mail, Téléphone ou Identifiant
         </label>
         <div className="mt-2">
           <input

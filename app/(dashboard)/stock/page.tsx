@@ -135,13 +135,12 @@ export default async function StockPage() {
             {articlesTries.map((article) => (
               <tr
                 key={article.id}
-                className={`transition-colors ${
-                  article.niveau === 'rupture'
+                className={`transition-colors ${article.niveau === 'rupture'
                     ? 'bg-danger/5 hover:bg-danger/10'
                     : article.niveau === 'bas'
                       ? 'bg-warning/5 hover:bg-warning/10'
                       : 'hover:bg-background/50'
-                }`}
+                  }`}
               >
                 <td className="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-foreground sm:pl-6">{article.designation}</td>
                 <td className={`px-3 py-4 text-sm text-right font-semibold ${article.niveau === 'rupture' ? 'text-danger' : article.niveau === 'bas' ? 'text-warning' : 'text-foreground'}`}>
