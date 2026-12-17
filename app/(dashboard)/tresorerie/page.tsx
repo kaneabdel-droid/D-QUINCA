@@ -86,8 +86,7 @@ export default async function TresoreriePage({
     .from('journal_tresorerie')
     .select('compte_tresorerie_id, type_mouvement, montant')
     .eq('magasin_id', context.magasinId)
-    .order('date_mouvement', { ascending: false })
-    .limit(50)
+    .limit(1000000)
 
   const soldeParCompte = new Map<string, number>()
   for (const c of comptes ?? []) soldeParCompte.set(c.id, Number(c.solde_initial))
